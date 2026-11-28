@@ -6,6 +6,7 @@ pub(crate) mod fonts;
 pub(crate) mod fullscreen;
 pub(crate) mod theme_file;
 pub(crate) mod startup;
+pub(crate) mod test_launch;
 pub(crate) mod todo_export;
 pub(crate) mod todo_sync;
 pub(crate) mod update_channel;

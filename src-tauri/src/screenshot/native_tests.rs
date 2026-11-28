@@ -1,6 +1,5 @@
 //! Isolated desktop probe: no app services, settings, hotkey registration or clipboard writes.
 use super::*;
-use crate::screenshot::capture::{capture_rgba, capture_rgba_fresh};
 use std::{sync::mpsc, time::Duration};
 use tauri::window::Color;
 
@@ -25,8 +24,10 @@ fn observe_preparation(region: (i32, i32, i32, i32)) -> (mpsc::Receiver<()>, std
     (receiver, sample)
 }
 
-fn brightness(region: (i32, i32, i32, i32), fresh: bool) -> f64 {
-    let (width, height, rgba) = if fresh { capture_rgba_fresh(region) } else { capture_rgba(region) }.expect("capture");
+fn brightness(region: (i32, i32, i32, i32)) -> f64 {
+    // Production's hidden-overlay copy is GDI. Keeping a second duplication session here
+    // conflicts with the independent display observer on the same output.
+    let (width, height, rgba) = crate::win32::screen_capture::capture(region).expect("capture");
     assert_eq!(rgba.len(), width as usize * height as usize * 4);
     rgba.as_chunks::<4>().0.iter().map(|pixel| f64::from(pixel[0])).sum::<f64>() / f64::from(width * height)
 }
@@ -64,36 +65,37 @@ fn repeated_overlay_capture_keeps_clean_desktop() {
                 let origin = background.inner_position().expect("position");
                 let region = (origin.x + 60, origin.y + 60, origin.x + 160, origin.y + 140);
                 println!("probe region={region:?}, background size={:?}, monitor={:?}", background.inner_size(), background.current_monitor());
-                let baseline = brightness(region, true);
+                let baseline = brightness(region);
                 assert!(baseline > 230.0, "probe background should be bright: {baseline}");
                 for cycle in 0..6 {
                     // Observe the actual desktop during re-entry, with self-capture allowed:
                     // a transient black fullscreen restore must not be hidden by DDA exclusion.
                     crate::win32::desktop_duplication::exclude_from_capture(overlay.hwnd().expect("hwnd"), false);
+                    crate::win32::capture_activation::reveal(overlay.hwnd().expect("hwnd")).expect("opaque contamination probe");
                     let (ready, sampled) = observe_preparation(region);
                     ready.recv_timeout(Duration::from_secs(2)).expect("sampler ready");
                     show_overlay(&handle).expect("arm");
-                    assert!(!overlay.is_visible().expect("hidden while preparing"));
                     let minimum = sampled.join().expect("sampler finished");
                     assert!(minimum > 230.0, "re-entry flashed dark: {minimum}");
                     tauri::async_runtime::block_on(hide_and_settle(overlay.clone())).expect("prepare");
-                    let clean = brightness(region, true);
+                    let clean = brightness(region);
                     assert!((clean - baseline).abs() < 3.0, "cycle {cycle}: baseline={baseline}, clean={clean}");
-                    // Seed the persistent worker with an actual black overlay, reproducing old self-capture.
+                    // Display an actual black overlay, then verify hiding restores a clean copy.
                     crate::win32::desktop_duplication::exclude_from_capture(overlay.hwnd().expect("hwnd"), false);
+                    crate::win32::capture_activation::reveal(overlay.hwnd().expect("hwnd")).expect("opaque contamination probe");
                     overlay.show().expect("show");
                     std::thread::sleep(Duration::from_millis(150));
-                    let dark = brightness(region, true);
+                    let dark = brightness(region);
                     assert!(dark < 20.0, "probe overlay must really be black: {dark}");
                     tauri::async_runtime::block_on(hide_and_settle(overlay.clone())).expect("hide contaminated overlay");
-                    let recovered = brightness(region, true);
+                    let recovered = brightness(region);
                     assert!((recovered - baseline).abs() < 3.0, "cycle {cycle}: recovered={recovered}");
-                    // Self must never be offered as a candidate, even while visible.
-                    overlay.show().expect("show excluded overlay");
+                    // Preparation is a concealed visible controller, not an excluded opaque window.
+                    overlay.show().expect("show concealed overlay");
                     std::thread::sleep(Duration::from_millis(80));
                     assert!(overlay.is_visible().expect("visible"));
-                    let excluded = brightness(region, true);
-                    assert!((excluded - baseline).abs() < 3.0, "visible overlay must not capture itself: {excluded}");
+                    let excluded = brightness(region);
+                    assert!((excluded - baseline).abs() < 3.0, "concealed overlay must not flash: {excluded}");
                     let all = crate::win32::window_rects::visible_window_rects(None);
                     let rects = crate::win32::window_rects::visible_window_rects(overlay.hwnd().ok());
                     assert_eq!(all.len(), rects.len() + 1, "own overlay must be excluded from candidates");

@@ -13,6 +13,8 @@ src/
 │   ├── clipboard/           # 剪贴板历史独立窗口：自绘标题栏（拖动、图钉置顶、关闭），内容复用 features/clipboard 的面板
 │   ├── screenshot/          # 按需加载的截图覆盖层、标注交互、保存弹窗及自适应文字行
 │   ├── screenshot-ocr/      # 独立识别结果：原图对照、顺序文字、逐行编辑与纯文本复制
+│   ├── screenshot-scroll/   # 长截图采集控制、自动滚动与分块缩略预览
+│   ├── screenshot-document/ # 长图视口与可调整裁剪；复用 screenshot 的工具栏、文字编辑器、标注状态和指针交互
 │   ├── pinned-image/        # 桌面贴图、OCR 文本层与原生菜单动作
 │   ├── screenshot-translation/ # 原图与逐段原文/译文对照、布局切换
 │   └── translation/         # 快捷翻译窗口
@@ -129,3 +131,5 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 设备电量和音频界面放在 features/device-battery，护眼休息窗口组合放在 windows/eye-care，日历标记放在 features/todos/calendar-marks。市场卡片使用 features/plugins 的安装状态。
 
 插件 API v1：`features/plugins/` 保存协议类型与共享快照；额度/会话适配在 agent-status 中，插件消息在 messages 中；新增界面仍复用 SettingsRow 与岛屿原生组件。
+
+截图标注的 useAnnotationHistory 记录轻量编辑快照并按手势合并撤销。普通截图和长图共用 ScreenshotSaveDialog；DocumentSavePreview 只读取可见的原图分块并按屏幕 DPR 绘制，完整保存由原生分块编码。

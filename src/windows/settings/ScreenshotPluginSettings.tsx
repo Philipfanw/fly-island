@@ -112,7 +112,7 @@ export function ScreenshotPluginSettings({ settings, onBack, issue, onIssueResol
         title={[t.magnifier, t.snapping, t.hints][index]} checked={config[key]} onChange={(value) => { try { save({ [key]: value }); setError(""); } catch (cause) { setError(String(cause)); } }} />)}
     </SettingsGroup>
     <SettingsGroup title={t.extensions}>
-      <SettingsToggleRow title={t.longCapture} description={t.developing} checked={false} disabled onChange={() => {}} />
+      <SettingsToggleRow title={t.longCapture} description={all.screenshot.scroll.ready} checked={config.scrollEnabled} onChange={(value)=>save({scrollEnabled:value})} />
       <SettingsToggleRow title={t.recording} description={t.developing} checked={false} disabled onChange={() => {}} />
     </SettingsGroup>
   </section>;

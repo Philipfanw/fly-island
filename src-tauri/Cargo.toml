@@ -33,6 +33,7 @@ keyring = { version = "4.2", default-features = false, features = ["v1", "window
 mailparse = "0.17"
 native-tls = "0.2"
 pollster = "0.4"
+png = "0.18"
 regex = "1"
 ring = "0.17"
 rusqlite = { version = "0.37", features = ["bundled"] }

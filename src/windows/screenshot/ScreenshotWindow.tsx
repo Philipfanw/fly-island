@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { dismissScreenshot, type ScreenRect } from "../../features/screenshot/api";
 import { hitAnnotation } from "../../features/screenshot/annotationEditing";
 import { arrowEndpointCursor } from "../../features/screenshot/arrowGeometry";
-import { drawAnnotation, hitText, nodePoints, redraw, type Tool } from "../../features/screenshot/annotations";
+import { drawAnnotation, hitText, nodePoints, redraw } from "../../features/screenshot/annotations";
 import { useTranslation } from "../../i18n";
 import { ScreenshotSaveDialog } from "./ScreenshotSaveDialog";
 import { ScreenshotTextEditor } from "./ScreenshotTextEditor";
@@ -14,7 +14,12 @@ import { useScreenshotEditor, type Handle } from "./useScreenshotEditor";
 import { useScreenshotGestures } from "./useScreenshotGestures";
 import { useScreenshotSettings } from "../../features/screenshot/useScreenshotSettings";
 import "./ScreenshotWindow.css";
+import "./ScreenshotScroll.css";
 import { buildShortcutFromEvent } from "../../features/clipboard/shortcut";
+import { useToolbarDrag } from "./useToolbarDrag";
+import { useScrollArm } from "./useScrollArm";
+import { TOOL_SHORTCUTS } from "../../features/screenshot/toolShortcuts";
+import { ScrollReadyDialog } from "./ScrollReadyDialog";
 
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
@@ -48,17 +53,6 @@ function toolbarStyle(rect: ScreenRect, barHeight: number) {
   } as React.CSSProperties;
 }
 
-/** 工具的单键快捷键。 */
-const SHORTCUTS: Record<string, Tool> = {
-  v: "move",
-  r: "shape",
-  a: "arrow",
-  p: "pen",
-  n: "number",
-  t: "text",
-  m: "mosaic",
-};
-
 export function ScreenshotWindow() {
   const preferences = useScreenshotSettings();
   const { screenshot: t } = useTranslation();
@@ -69,6 +63,8 @@ export function ScreenshotWindow() {
   const magnifierRef = useRef<HTMLCanvasElement | null>(null);
   const windowRects = useRef<ScreenRect[]>([]);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const toolbarDrag=useToolbarDrag();
+  const resetExtras=useRef<()=>void>(()=>{});
 
 
   const [savePng, setSavePng] = useState<string | null>(null);
@@ -86,7 +82,7 @@ export function ScreenshotWindow() {
   // 必须稳定引用：capture 内部的事件订阅 useEffect 依赖 arm，arm 又依赖这些回调。
   // 用内联箭头会在每次渲染（抓屏时 setBase/setScale 都会渲染）时反复取消/重订阅事件，
   // 造成截图卡顿和画面闪烁。
-  const handleArm = useCallback(() => { resetEditor(); setSavePng(null); }, [resetEditor]);
+  const handleArm = useCallback(() => { resetEditor(); setSavePng(null); resetExtras.current(); }, [resetEditor]);
   const handlePinError = useCallback((message: string) => {
     console.error("贴图失败", message);
   }, []);
@@ -105,6 +101,8 @@ export function ScreenshotWindow() {
   });
 
   const { rect, items, draft, editing, magnifier, hoverIndex } = editor;
+  const scroll=useScrollArm(rect,items,capture.physicalRect,capture.scale,capture.scaleY,capture.setFailure);
+  resetExtras.current=()=>{toolbarDrag.reset();scroll.reset();};
 
   // 工具栏真实高度实测：写死估算值会让「贴选区外下方」的公式留出一大块空白。
   const [barHeight, setBarHeight] = useState(92);
@@ -174,7 +172,10 @@ export function ScreenshotWindow() {
         if (event.key === "Escape") { event.preventDefault(); setSavePng(null); }
         return;
       }
-      if (target instanceof HTMLElement && target.closest('textarea, input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), [contenteditable=true]')) return;
+      if (target instanceof HTMLElement && target.closest('textarea, input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), [contenteditable=true]')) {
+        if (target.matches(".screenshot-text-input") && buildShortcutFromEvent(event) === preferences.actions.undo) { event.preventDefault(); editor.undo(); }
+        return;
+      }
       if ((event.key === "Delete" || event.key === "Backspace") && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && editor.selected !== null && !editor.editing) {
         event.preventDefault();
         const index = editor.selected;
@@ -195,7 +196,7 @@ export function ScreenshotWindow() {
           .find((name) => preferences.actions[name] === pressed);
         if (action) {
           event.preventDefault();
-          if (action === "undo") { editor.setSelected(null); editor.setItems((value) => value.slice(0, -1)); }
+          if (action === "undo") editor.undo();
           else if (action === "copy") void capture.copy();
           else if (action === "save") capture.save();
           else if (action === "pin") capture.pin();
@@ -204,10 +205,10 @@ export function ScreenshotWindow() {
           return;
         }
       }
-      if (!editor.editing && !event.ctrlKey && !event.altKey && !event.metaKey && SHORTCUTS[key]) {
+      if (!editor.editing && !event.ctrlKey && !event.altKey && !event.metaKey && TOOL_SHORTCUTS[key]) {
         event.preventDefault();
         editor.setSelected(null);
-        editor.setTool(SHORTCUTS[key]);
+        editor.setTool(TOOL_SHORTCUTS[key]);
         return;
       }
       if (event.key === "Escape") {
@@ -237,12 +238,12 @@ export function ScreenshotWindow() {
 
   return (
     <div
-      className="screenshot-overlay"
+      className={`screenshot-overlay${scroll.capturing?" screenshot-scroll-live":""}`}
       tabIndex={-1}
       onPointerDown={(event) => gestures.onOverlayDown(event, windowRects.current)}
       onPointerMove={(event) => gestures.onOverlayMove(event, windowRects.current)}
       onPointerUp={gestures.onOverlayUp}
-      onWheel={(event) => gestures.onWheel(event, windowRects.current)}
+      onWheel={(event) => { if(!scroll.wheel(event))gestures.onWheel(event, windowRects.current); }}
       onContextMenu={(event) => {
         event.preventDefault();
         if (savePng) return;
@@ -365,14 +366,14 @@ export function ScreenshotWindow() {
 
           {/* 拖拽选区/控制点时隐藏工具栏，松手后再显示，避免挡住拖拽。 */}
           {!editor.dragging ? (
-            <div ref={toolbarRef} className="screenshot-rows" style={toolbarStyle(rect, barHeight)}
+            <div ref={toolbarRef} className="screenshot-rows" style={{...toolbarStyle(rect, barHeight),...toolbarDrag.style}}
               onPointerDown={(event) => {
                 event.stopPropagation();
                 editor.rememberTextSelection();
                 // Buttons can act without taking focus; native selects and numeric inputs must still receive it.
                 if (editor.editing && (event.target as HTMLElement).closest("button")) event.preventDefault();
               }}>
-              <ScreenshotToolbar editor={editor} capture={capture} />
+              <ScreenshotToolbar editor={editor} capture={capture} scroll={scroll} toolbarDrag={toolbarDrag}/>
             </div>
           ) : null}
         </>
@@ -380,6 +381,8 @@ export function ScreenshotWindow() {
         // 快捷键唤醒时立即显示遮罩；选区内仍使用未变暗的原图导出。
         preferences.showHints ? <p className="screenshot-hint">{t.hint}</p> : null
       )}
+
+      {scroll.armed&&rect?<ScrollReadyDialog rect={rect} backdrop={backdropRef} sx={capture.scale} sy={capture.scaleY} onAuto={scroll.auto} onCancel={scroll.arm} scroll={scroll}/>:null}
 
       {savePng ? (
         <ScreenshotSaveDialog png={savePng}

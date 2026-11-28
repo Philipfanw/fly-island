@@ -261,4 +261,16 @@ Codex 会话摘要（2026-11-15）：`list_agent_sessions` 可选返回 `lastCom
 
 IPC 在 `features/screenshot/api.ts` 类型化封装；Rust 命令清单位于 `screenshot/mod.rs`，涵盖 `screenshot_capture/raw/copy/copy_png/save_png/save_png_to`、`screenshot_ocr/ocr_lines/windows/fonts`、`screenshot_open/activate/dismiss/close/window_rect`、`set_screenshot_shortcut` 和 `screenshot_pin_*`（创建、显示、菜单、OCR、复制、保存、翻译、关闭及销毁）、`screenshot_pinned_src`、`screenshot_copy_text`、`screenshot_trace`。`screenshot_pin_image` 的可选 `translation` 参数选择图文结果窗口；`origin` 为调用截图窗口内的 CSS 坐标，原生端结合窗口物理原点和 DPI 定位。
 
-截图插件（2026-11-26）：新增 screenshot_capabilities()（协议版本 1）、screenshot_start_task(mode: screenshot | scroll | recording)、configure_screenshot_plugin(enabled, shortcut) 和 screenshot_ready()。长截图与录屏返回开发中，不分配捕获资源；未安装截图插件时旧 screenshot_open 也受启用门控。原有命令、窗口 label 和 screenshot-arm 事件保留。详见 [接口规划](../plugins/screenshot-roadmap.md)。
+截图插件（2026-11-26）：新增 screenshot_capabilities()（协议版本 1）、screenshot_start_task(mode: screenshot | scroll | recording)、configure_screenshot_plugin(enabled, shortcut) 和 screenshot_ready()。2026-11-28 长截图能力启用，录屏仍返回开发中；未安装截图插件时旧 screenshot_open 也受启用门控。原有命令、窗口 label 和 screenshot-arm 事件保留。
+
+长截图新增 screenshot_scroll_start(rect: [屏幕物理 x,y,宽,高], delta, automatic, annotations)、screenshot_scroll_control(action)，事件 screenshot-scroll-progress（尺寸、自动状态、状态提示及分块缩略图）。编辑窗口使用 screenshot_document_info/export/save/ocr，命令按调用窗口自身的随机会话令牌读取数据，不接收任意源图片路径。新窗口 label 为 screenshot-scroll-<token>、screenshot-document-<token>，入口分别为 ?window=screenshot-scroll、?window=screenshot-document。偏好新增可选 scrollEnabled，兼容旧数据并默认 true。详见 [长截图](../plugins/screenshot-scroll.md)。
+
+滚动启动增加可选 point: [物理 x,y]，保留首次滚轮所在滚动区；缺省仍使用选区中心。screenshot_document_image(path) 只允许读取当前窗口所属会话已登记的图块，返回 PNG 二进制，不允许任意路径。screenshot_document_info 增加可选 motion、staticSplit 元数据，用于固定面板延长后重新定位已有标注；未保存到用户配置，不需要迁移。
+
+2026-11-28 首次截图白屏修复：新增 screenshot_failed(title, message)，仅允许 screenshot 窗口调用；隐藏并取消失败会话后，以小型系统错误提示替代残留全屏白页。原 screenshot_raw 的参数和 RGBA 二进制响应保持不变；确认 DWM 遮蔽时直接等待合成后抓屏，否则回退到隐藏→抓屏→唤醒→交付响应，不依赖透明 WebView 在 GDI 中被排除。
+
+长图编辑新增 screenshot_document_copy()，按当前窗口所属会话复制已导出的图片，不接收任意文件路径；采集中拒绝复制。图块新增 sourceHeight 元数据，供连续缩略预览从源图坐标换算采样范围，不写入用户配置。screenshot_document_image 的会话白名单同时包含已登记图块对应的缩略图片路径。
+
+长截图启动新增可选 panel: [屏幕物理 x,y,宽,高]，复用截图窗口的控制面板；新增 screenshot_scroll_panel(rect) 更新其裁切区域。采集期间 screenshot 窗口可读取自身活动会话的进度和已登记图块。既有 screenshot-scroll-<token> 命令调用保留兼容。结束后先隐藏再解除窗口裁切与采集排除，下一次普通截图恢复整屏。
+
+长截图进度增加 edge: top/bottom，供缩略图跟随新增内容。screenshot_document_ocr 增加可选 requestId，事件 screenshot-document-recognition 返回该请求的自然行 lines、completed/total 像素行数和 requestId；不传时为 0。screenshot_document_export 增加 original 动作清除已编辑导出并恢复原始分块。screenshot_document_pin() 通过已有贴图管线创建独立窗口，成功返回其 label。会话内旧缩略图保留至会话关闭，供在途预览读取；仍只允许读取调用窗口自身会话目录中生成的图块与缩略图。以上不修改用户配置，无迁移需求。

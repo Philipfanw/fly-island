@@ -105,3 +105,5 @@ Rust `weather/` 只按显式城市搜索或已保存坐标请求 Open-Meteo；�
 ## 截图插件临时图片
 
 `screenshot/` 在应用数据目录下的 `pinned-images/pin-<时间戳>.png` 保存当前贴图与截图翻译的本地原图。窗口路径和初始物理坐标只在原生内存中保存，显式关闭、系统销毁或下次启动时删除临时图片。不新增 localStorage。翻译设置与凭据继续沿用现有翻译模块。图片导出仅写入用户选择的 PNG/JPG 文件路径。
+
+长截图会话使用应用缓存目录 `screenshot-documents/<随机令牌>/`：`capture-*.png` 为增量像素块，`preview-*.png` 为缩略图，`edited-*` 为流式导出的编辑结果及 OCR/贴图分块。正常关闭编辑窗口后清理本会话目录；遇到进程崩溃时不自动删除未导出的长图分块。长期保存只写用户选择的 PNG 路径。偏好沿用 `fly-island-screenshot-settings`，新增可选 `scrollEnabled`，旧配置默认启用长截图入口；不新增键名。

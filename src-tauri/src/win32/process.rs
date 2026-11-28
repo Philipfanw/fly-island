@@ -104,6 +104,10 @@ pub(super) fn image_path_of(process: &ProcessHandle) -> Option<String> {
 /// (compared without case), such as WeChat started from a folder no registry entry
 /// records. `None` when none is running or its path cannot be read.
 pub(crate) fn running_executable(file_names: &[&str]) -> Option<String> {
+    find_running_executable(file_names, |_| true)
+}
+
+pub(crate) fn find_running_executable(file_names: &[&str], accept: impl Fn(u32) -> bool) -> Option<String> {
     // SAFETY: a process snapshot takes no pointers; the returned handle is owned by
     // ProcessHandle, which closes it (CloseHandle closes snapshot handles too).
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
@@ -122,7 +126,7 @@ pub(crate) fn running_executable(file_names: &[&str]) -> Option<String> {
             .position(|unit| *unit == 0)
             .unwrap_or(entry.szExeFile.len());
         let name = String::from_utf16_lossy(&entry.szExeFile[..length]);
-        if file_names.iter().any(|wanted| wanted.eq_ignore_ascii_case(&name)) {
+        if accept(entry.th32ProcessID) && file_names.iter().any(|wanted| wanted.eq_ignore_ascii_case(&name)) {
             if let Some(path) = image_path(entry.th32ProcessID) {
                 return Some(path);
             }

@@ -17,10 +17,13 @@ const t = TRANSLATIONS["zh-CN"].screenshot;
 const width = innerWidth * 2, height = innerHeight * 2;
 let activated = 0, requests = 0, windowsReady: (() => void) | null = null;
 let translated: Record<string, unknown> | null = null;
+let activationFailure = false, rawFailure = false;
+const startupErrors: Record<string, unknown>[] = [];
 mockIPC((command, payload) => {
   if (command === "screenshot_window_rect") return [-width, 0, width, height];
   if (command === "screenshot_raw") {
     requests++;
+    if (rawFailure) return Promise.reject("desktop copy unavailable");
     const data = new ArrayBuffer(8 + width * height * 4);
     new DataView(data).setUint32(0, width, true); new DataView(data).setUint32(4, height, true);
     const pixels = new Uint8Array(data, 8);
@@ -31,7 +34,8 @@ mockIPC((command, payload) => {
     windowsReady = () => resolve([[-width + 100, 100, -width + 700, 500]]);
   });
   if (command === "plugin:window|cursor_position") return { x: -width + 300, y: 200 };
-  if (command === "screenshot_activate") { activated++; return null; }
+  if (command === "screenshot_activate") { activated++; return activationFailure ? Promise.reject("foreground refused") : null; }
+  if (command === "screenshot_failed") { startupErrors.push(payload as Record<string, unknown>); return null; }
   if (command === "screenshot_fonts") return ["Segoe UI"];
   if (command === "translate_text") { translated = payload as Record<string, unknown>; return "Hello island"; }
   return null;
@@ -76,6 +80,19 @@ await act(async () => { (windowsReady as (() => void) | null)?.(); });
 check(requests === 2 && !document.querySelector(".screenshot-selection"), "repeat session takes one fresh frame and clears the old selection");
 check(document.querySelector<HTMLElement>(".screenshot-hover")?.getBoundingClientRect().width === innerWidth,
   "slow window enumeration uses the latest pointer instead of jumping back to its initial position");
+const activationsBeforeFailure = activated;
+activationFailure = true;
+await act(async () => { await emit("screenshot-arm"); await new Promise((resolve) => setTimeout(resolve, 40)); });
+check(activated === activationsBeforeFailure + 1 && startupErrors.length === 1 && startupErrors[0].message === "foreground refused",
+  "activation refusal cancels with a small error message instead of reopening a blank inactive fullscreen window");
+activationFailure = false; rawFailure = true;
+await act(async () => { await emit("screenshot-arm"); await new Promise((resolve) => setTimeout(resolve, 40)); });
+check(startupErrors.length === 2 && activated === activationsBeforeFailure + 1,
+  "desktop copy failure never exposes a blank capture window");
+rawFailure = false;
+await act(async () => { await emit("screenshot-arm"); await new Promise((resolve) => setTimeout(resolve, 40)); });
+check(!document.querySelector(".screenshot-failure") && activated > activationsBeforeFailure + 1,
+  "the next shortcut can start a fresh capture after startup failures");
 await act(async () => root.render(<I18nProvider><ScreenshotSelectedTranslation><textarea defaultValue="Hello island, welcome" /></ScreenshotSelectedTranslation></I18nProvider>));
 const input = document.querySelector("textarea")!;
 await act(async () => { input.focus(); input.setSelectionRange(0, 12); document.dispatchEvent(new Event("selectionchange")); });

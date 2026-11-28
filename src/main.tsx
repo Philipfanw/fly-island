@@ -4,11 +4,6 @@ import ReactDOM from "react-dom/client";
 import "./styles/tokens.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
-import { IslandApp } from "./windows/island/IslandApp";
-import { TranslationWindow } from "./windows/translation/TranslationWindow";
-import { SettingsWindow } from "./windows/settings/SettingsWindow";
-import { EyeCareWindow } from "./windows/eye-care/EyeCareWindow";
-import { ClipboardWindow } from "./windows/clipboard/ClipboardWindow";
 import { I18nProvider, loadLocale, TRANSLATIONS } from "./i18n";
 import { trackIslandTopEdge } from "./windows/island/topEdge";
 import { installSameWindowStorageEvents } from "./lib/sameWindowStorageEvents";
@@ -20,6 +15,13 @@ import { installAppLogCapture } from "./features/diagnostics/appLogCapture";
 import { restoreConfigBeforeMount } from "./features/config-transfer/bootstrap";
 
 const windowKind = new URLSearchParams(window.location.search).get("window");
+const IslandApp = React.lazy(() => import("./windows/island/IslandApp").then(module=>({default:module.IslandApp})));
+const TranslationWindow = React.lazy(() => import("./windows/translation/TranslationWindow").then(module=>({default:module.TranslationWindow})));
+const SettingsWindow = React.lazy(() => import("./windows/settings/SettingsWindow").then(module=>({default:module.SettingsWindow})));
+const EyeCareWindow = React.lazy(() => import("./windows/eye-care/EyeCareWindow").then(module=>({default:module.EyeCareWindow})));
+const ClipboardWindow = React.lazy(() => import("./windows/clipboard/ClipboardWindow").then(module=>({default:module.ClipboardWindow})));
+const ScreenshotScrollWindow = React.lazy(() => import("./windows/screenshot-scroll/ScreenshotScrollWindow").then(module=>({default:module.ScreenshotScrollWindow})));
+const ScreenshotDocumentWindow = React.lazy(() => import("./windows/screenshot-document/ScreenshotDocumentWindow").then(module=>({default:module.ScreenshotDocumentWindow})));
 const ScreenshotWindow = React.lazy(() => import("./windows/screenshot/ScreenshotWindow").then((module) => ({ default: module.ScreenshotWindow })));
 const ScreenshotOcrWindow = React.lazy(() => import("./windows/screenshot-ocr/ScreenshotOcrWindow").then((module) => ({ default: module.ScreenshotOcrWindow })));
 const ScreenshotTranslationWindow = React.lazy(() => import("./windows/screenshot-translation/ScreenshotTranslationWindow").then((module) => ({ default: module.ScreenshotTranslationWindow })));
@@ -101,6 +103,10 @@ async function mountApp() {
           <ScreenshotTranslationWindow />
         ) : windowKind === "pinned-image" ? (
           <PinnedImageWindow />
+        ) : windowKind === "screenshot-scroll" ? (
+          <ScreenshotScrollWindow />
+        ) : windowKind === "screenshot-document" ? (
+          <ScreenshotDocumentWindow />
         ) : windowKind === "screenshot" ? (
           <ScreenshotErrorBoundary>
             <ScreenshotWindow />

@@ -81,8 +81,8 @@ export async function saveScreenshotPng(pngBase64: string): Promise<string> {
 }
 
 /** 写到用户在保存弹窗里指定的路径。 */
-export async function saveScreenshotPngTo(pngBase64: string, path: string): Promise<string> {
-  return invoke<string>("screenshot_save_png_to", { pngBase64, path });
+export async function saveScreenshotPngTo(pngBase64: string, path: string,quality?:number): Promise<string> {
+  return invoke<string>("screenshot_save_png_to", { pngBase64, path,quality });
 }
 
 /** 把截图钉到桌面，返回贴图窗口 label。origin 是框选区在屏幕上的逻辑坐标（CSS 像素）。 */
@@ -199,6 +199,10 @@ export async function activateScreenshot(): Promise<void> {
 /** 关闭覆盖层，并清掉 Rust 侧记住的选区与快捷键状态。 */
 export async function dismissScreenshot(): Promise<void> {
   await invoke("screenshot_dismiss");
+}
+/** Cancel a failed startup and explain the error in a small native dialog. */
+export async function failScreenshot(title: string, message: string): Promise<void> {
+  await invoke("screenshot_failed", { title, message });
 }
 /** Open an image/text comparison using the current pinned image. */
 export function translatePinnedImage(): Promise<string> {

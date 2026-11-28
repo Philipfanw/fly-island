@@ -2,9 +2,9 @@
 // 只负责「这一层数据」，选区与标注状态在 useScreenshotEditor 里。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   activateScreenshot,
+  failScreenshot,
   captureScreenRaw,
   copyScreenshotPng,
   copyScreenshotText,
@@ -25,6 +25,7 @@ import { overlayWindows } from "../../features/screenshot/geometry";
 import { drawAnnotation, measureHeight, measureText } from "../../features/screenshot/annotations";
 import type { Editing } from "./useScreenshotEditor";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
+import { scrollActive } from "../../features/screenshot/scroll/api";
 
 /** 系统字体列表取不到时的兜底。 */
 export const FALLBACK_FONTS = ["Microsoft YaHei", "SimSun", "SimHei", "KaiTi", "Segoe UI", "Consolas"];
@@ -74,6 +75,7 @@ export function useScreenshotCapture({
   const [ocrBusy, setOcrBusy] = useState(false);
   const busy = useRef(false);
   const arming = useRef<object | null>(null);
+  const latestArm = useRef<object | null>(null);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     const remember = (event: PointerEvent) => { lastPointer.current = { x: event.clientX, y: event.clientY }; };
@@ -83,6 +85,7 @@ export function useScreenshotCapture({
   const sourceLayout = useRef<{ region: ScreenRect; width: number; height: number; windows: ScreenRect[] } | null>(null);
   useEffect(() => {
     const resize = () => {
+      if (document.querySelector('.screenshot-scroll-live')) return;
       const source = sourceLayout.current;
       if (!source || innerWidth <= 0 || innerHeight <= 0) return;
       const { x: sx, y: sy } = screenshotScale(source, { width: innerWidth, height: innerHeight });
@@ -102,8 +105,12 @@ export function useScreenshotCapture({
     const started = performance.now();
     const ticket = {};
     arming.current = ticket;
+    latestArm.current = ticket;
     lastPointer.current = null;
     try {
+      // A hidden reused page retains its last scrolling UI. Only the native
+      // session can distinguish that stale UI from a genuinely live capture.
+      if (document.querySelector('.screenshot-scroll-live') && await scrollActive()) return;
       const region = await screenshotWindowRect();
       // Hidden WebViews may keep their previous monitor's viewport indefinitely. Capture the
       // native monitor now; map to the actual CSS viewport and update ratios on resize/show.
@@ -114,8 +121,8 @@ export function useScreenshotCapture({
       const ratio = screenshotScale(frame, viewport);
       const source = { region, width: frame.width, height: frame.height, windows: [] as ScreenRect[] };
       sourceLayout.current = source;
-      // Hidden WebViews may suspend animation frames. Commit the raw canvas synchronously
-      // instead of waiting for requestAnimationFrame before showing the native window.
+      // Native preparation keeps the controller visible behind a DWM cloak, so its
+      // animation frames run while unpainted contents remain concealed.
       flushSync(() => {
         setBase(new ImageData(frame.data, frame.width, frame.height));
         setScale(ratio.x);
@@ -123,6 +130,19 @@ export function useScreenshotCapture({
         setOcrText(null);
         setFailure(null);
         onArm();
+      });
+      // Layout commit is not GPU presentation. Cross a paint before revealing the native window.
+      await new Promise<void>((resolve) => {
+        let first = 0, second = 0;
+        const finish = () => {
+          cancelAnimationFrame(first); cancelAnimationFrame(second);
+          document.removeEventListener("visibilitychange", visibility);
+          resolve();
+        };
+        const visibility = () => { if (document.hidden) finish(); };
+        document.addEventListener("visibilitychange", visibility);
+        if (document.hidden) { finish(); return; }
+        first = requestAnimationFrame(() => { second = requestAnimationFrame(finish); });
       });
       windowRects.current = [{ x: 0, y: 0, width: innerWidth, height: innerHeight }];
       // Window enumeration must not block the first visible frame; results are session-scoped.
@@ -153,13 +173,15 @@ export function useScreenshotCapture({
         setFonts(FALLBACK_FONTS);
       }
     } catch (error) {
+      if (latestArm.current !== ticket) return;
       setFailure(String(error));
-      // 抓屏失败时也要把窗口露出来，否则用户只看到一片空白。
-      await getCurrentWindow().show().catch(() => {});
+      void traceScreenshot(`fe: capture cancelled: ${String(error)}`);
+      // A failed activation must not reopen an inactive blank overlay or block the next hotkey.
+      await failScreenshot(t.screenshot.captureStartFailed, String(error)).catch(() => {});
     } finally {
       if (arming.current === ticket) arming.current = null;
     }
-  }, [onArm, onHover, windowRects]);
+  }, [onArm, onHover, windowRects, t.screenshot.captureStartFailed]);
 
   useEffect(() => {
     let dispose: (() => void) | undefined;
@@ -314,5 +336,9 @@ export function useScreenshotCapture({
     }
   }, [cropRaw, onClose, t]);
 
-  return { scale, scaleY, fonts, failure, setFailure, ocrText, setOcrText, ocrBusy, copy, save, pin, recognize, translateInline, recognizeAndCopy, close: onClose };
+  const physicalRect = (selection: ScreenRect) => {
+    const origin=sourceLayout.current?.region;
+    return [Math.round((origin?.x??0)+selection.x*scale),Math.round((origin?.y??0)+selection.y*scaleY),Math.round(selection.width*scale),Math.round(selection.height*scaleY)];
+  };
+  return { scale, scaleY, physicalRect, fonts, failure, setFailure, ocrText, setOcrText, ocrBusy, copy, save, pin, recognize, translateInline, recognizeAndCopy, close: onClose };
 }

@@ -60,7 +60,7 @@ check(enabled && shortcut === "Alt+A" && loadNativePluginStates().enabled.clockW
 await click(named(market.configureNamed(market.items.screenshot.name)));
 check(!!document.querySelector(".screenshot-plugin-settings"), "installed card opens screenshot settings");
 const disabledSwitches = [...document.querySelectorAll<HTMLInputElement>('input[role="switch"]:disabled')];
-check(disabledSwitches.length === 2 && document.body.textContent?.includes(p.longCapture) && document.body.textContent?.includes(p.recording) && document.body.textContent?.includes(p.developing), "scrolling capture and recording have disabled In development switches");
+check(disabledSwitches.length === 1 && document.body.textContent?.includes(p.longCapture) && document.body.textContent?.includes(p.recording) && document.body.textContent?.includes(p.developing), "scrolling capture is configurable; recording remains In development");
 const actionRows = [...document.querySelectorAll<HTMLElement>(".shortcut-row")];
 const undoRow = actionRows.find((row) => row.textContent?.includes(t.screenshot.undo))!;
 const nativeBeforeAction = configurations.length;

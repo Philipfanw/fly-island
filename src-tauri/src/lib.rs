@@ -42,6 +42,7 @@ macro_rules! collect_commands {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if !system::test_launch::allow(){return;}
     let verification_identifier = notification_diagnostics::verification_identifier();
     let isolated = verification_identifier.is_some();
     // Migrate the old app-data roots before Tauri creates its first WebView; if that fails, stop

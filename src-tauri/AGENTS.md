@@ -90,6 +90,8 @@ src-tauri/src/
 
 ## 状态与线程
 
+长截图的 `screenshot/scroll_capture.rs` 管理短期采集线程，`scroll_match.rs` 做滚动区双向配准，`scroll_static.rs` 延长固定面板的背景并保留上下内容，`document_store.rs` 持有磁盘分块，`document_export.rs` 流式写入 PNG，`document_ocr.rs` 按重叠带识别；`win32/scroll_input.rs` 仅在采集期间持有点击穿透边框、选区外遮罩及滚轮/Esc 观察器。`win32/capture_activation.rs` 管理热键前台交接原生窗口、截图页面遮蔽准备及无输入队列连接的激活。底图在 `window.rs` 确认 DWM 遮蔽并等待合成后采集；未确认遮蔽时回退到隐藏复制，再唤醒页面返回响应。控制及编辑命令分别收口在 `scroll_capture.rs`、`document_api.rs`。
+
 - 全局状态（`OnceLock`、`static`）封装在所属模块内部，通过访问函数使用，不跨模块直接引用。
 - 后台线程和 worker 在对应功能关闭时必须能退出或暂停；长循环要检查停止信号，不能空转轮询。
 - 跨线程推送事件统一走 `AppHandle::emit` / `emit_to`，不在后台线程直接操作窗口，必要时切换到主线程执行。
@@ -99,6 +101,7 @@ src-tauri/src/
 - 纯逻辑（几何计算、解析、状态机、配置合并）必须有单元测试。
 - 测试模块超过 150 行时移到 `<模块>/tests.rs`，在 `mod.rs` 中通过 `#[cfg(test)] mod tests;` 引入。
 - 依赖真实桌面环境（运行中的 QQ / 微信、通知权限）的测试必须标注 `#[ignore = "原因"]`，不得进入默认测试集。
+- 截图的交付模式桌面用例同时运行 `screenshot/flash_tests.rs` 的屏幕像素观察器，检查进入和退出过程；不能只用最终画布正确作为无闪屏的证据，也不能让截图窗口的捕获排除标志遮住观察对象。
 - `examples/` 中的探测程序用 `cargo run --example <name>` 手动运行，用于排查兼容性问题，不放生产逻辑。
 
 ## 配置与构建
@@ -113,3 +116,9 @@ src-tauri/src/
 市场设备读取入口位于 device_battery，由插件宿主提供受管理的安装目录。护眼休息窗口位于 eye_care，Win32 层级控制位于 win32/eye_care.rs。
 
 插件 API v1：`plugin_host/` 为 manifest / protocol / packages / storage / process / service 分层，插件源码在仓库 `plugins/<id>/` 独立 crate；这些 crate 不加入主程序 workspace。新增插件不能把网络、数据库或客户端依赖引入主程序。
+
+长截图的 scroll_auto.rs 独立调度滚轮并在指针离开时停止；scroll_controller.rs 独立检查活动控制框的可见性并按需恢复，结束后取消检查；scroll_samples.rs 缓存匹配探针；document_pixels.rs 快速编码视口 PNG。win32/scroll_panel.rs 管理控制面板的裁切、可见状态恢复和指针位置；system/test_launch.rs 只对固定测试目录执行不同运行路径的启动核对。
+
+document_save.rs 将长图按行缩放并流式保存 PNG/JPEG，缓存不随完整图片高度增长。
+
+win32/scroll_panel_snapshot.rs 仅在父窗口调整期间保留面板像素，复用已有 WebView，启动后由 UI 线程释放临时位图与窗口。

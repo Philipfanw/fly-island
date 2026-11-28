@@ -58,7 +58,7 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 
 截图插件的 `features/screenshot/` 提供标注算法、类型化 IPC、坐标换算、有界翻译队列及 OCR 自然行模型；`windows/screenshot/` 组合覆盖层并提供自适应文字行，`windows/pinned-image/` 组合桌面贴图，`windows/screenshot-translation/` 提供原图与逐段原文/译文对照，`windows/screenshot-ocr/` 提供原图与可编辑顺序文字的独立窗口。文字行根据内容和可用宽度增长，不按图像坐标定位文字。Rust 的 `screenshot/` 持有抓屏、OCR、快捷键与窗口生命周期，Windows API 仍位于 `win32/`。翻译通过 `features/translation/index.ts` 复用现有设置和请求，没有平行服务。见 [截图插件](../plugins/screenshot.md)。
 
-截图以 `native/screenshot` 安装状态独立门控，插件卡片打开 `ScreenshotPluginSettings`；`useIslandScreenshot` 将安装开关和快捷键偏好同步到 Rust `screenshot/runtime.rs`，关闭和卸载保留偏好。截图相关窗口前端通过动态导入按需加载，原生窗口首次创建使用就绪握手，空闲 30 秒释放。抓屏 worker 与 OCR 模型分别在空闲后释放重资源，未安装不预建窗口或预热驱动。`screenshot_capabilities` 与 `screenshot_start_task` 为长截图/录屏预留能力版本和统一入口，未实现时明确不可用。见 [资源与扩展规划](../plugins/screenshot-roadmap.md)。
+截图以 `native/screenshot` 安装状态独立门控，插件卡片打开 `ScreenshotPluginSettings`；`useIslandScreenshot` 将安装开关和快捷键偏好同步到 Rust `screenshot/runtime.rs`，关闭和卸载保留偏好。截图相关窗口前端通过动态导入按需加载，原生窗口首次创建使用就绪握手，空闲 30 秒释放。抓屏 worker 与 OCR 模型分别在空闲后释放重资源，未安装不预建窗口或预热驱动。长截图从截图工具栏进入，第一轮滚动之前仍使用可调整选区，之后由 `scroll_capture.rs` 接管，正反向匹配只加入尚未采集的区域。控制窗口与视口化编辑窗口均按需创建，像素以磁盘分块保存、PNG 按带导出，避免整张长图同时驻留 RGBA 内存。长图直接复用普通截图的标注状态、指针交互、文字编辑器和工具栏，通过坐标映射处理缩放与滚动；裁剪使用独立的可移动、八向调整范围，显示与导出共用同一范围。预览在单个视口画布内按共享整数边界绘制，避免分段缩略图取整造成黑缝。录屏仍显示开发中。见 [长截图](../plugins/screenshot-scroll.md)。
 
 - [data-storage.md](data-storage.md)：每项数据存在哪里、由哪个模块负责
 - [contracts.md](contracts.md)：对外契约清单（localStorage key、事件、命令与文件格式）
@@ -85,4 +85,8 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 
 截图由 `screenshot/window.rs` 缓存本次目标显示器的物理矩形；前端按实际帧宽高和当前视口分别换算坐标，在布局更新时重算，不等待隐藏 WebView 的 DPI 完全吻合。覆盖层隐藏并等待桌面合成后，`screenshot/capture.rs` 优先调用 `win32/screen_capture.rs` 一次性读取 GDI 底图，失败时回退到原有桌面复制线程。GDI 句柄在本次调用结束时释放，两条抓屏路径均将桌面像素转为不透明 RGBA。窗口枚举不阻塞首次显示，异步结果按截图会话隔离。
 
+收到全局热键时，消息线程先用屏幕外、零透明度的轻量原生窗口接住前台权限，再启动截图页面。截图页面在任何定位、全屏切换之前先用 DWMWA_CLOAK 遮蔽，以保持合成而不暴露未绘制底色；该状态不依赖会被窗口框架覆盖的 WS_EX_LAYERED 样式。确认 DWM 遮蔽后直接等待合成并复制 GDI 底图，保留页面唤醒状态，省去重复隐藏与显示；未确认遮蔽时仍回退到隐藏复制，复制后先唤醒页面再返回二进制 IPC 响应。画布写入、跨过绘制帧并等待 DWM 提交后，才解除遮蔽并隐藏交接窗口，全程不连接外部输入队列。窗口不再从 Desktop Duplication 排除，以便录像与闪屏检查观察用户实际看到的 UI；所有底图捕获均在确认遮蔽或隐藏后完成。启动失败时关闭截图会话，以小型系统提示替代全屏白页。长图编辑使用会话校验后的原生 PNG 字节和 Blob 图源，避免资产域污染导出画布。
+
 市场插件日历标记由 features/todos/calendar-marks 提供。设备电量的界面和绑定在 features/device-battery，原生读取在 src-tauri/src/device_battery，仅执行宿主管理的市场包。MiniMax Code 的只读会话与额度、可选审批接入位于 plugins/minimax。
+
+长截图使用截图窗口已有 WebView，进入采集时仅裁切到控制面板；不在首次滚轮时创建第二个 WebView。scroll_auto.rs 的小步长输入线程独立于匹配/PNG/预览，指针离开选区后停止。scroll_samples.rs 缓存探针像素并逐行验证最终位移；document_store.rs 从重叠区中间剪接，替换旧头尾以去除重复固定页脚。
