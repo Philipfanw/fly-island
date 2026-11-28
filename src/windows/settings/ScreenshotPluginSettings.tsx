@@ -20,6 +20,7 @@ import { useSettingsShortcutOwners } from "./useSettingsShortcutOwners";
 import { findShortcutOwner } from "./shortcutConflicts";
 import "../../features/clipboard/ClipboardSettingsSection.css";
 import "./ScreenshotPluginSettings.css";
+import { ScreenshotActionShortcuts } from "./ScreenshotActionShortcuts";
 
 export type ScreenshotShortcutIssue = { shortcut: string; reason: string };
 export function ScreenshotPluginSettings({ settings, onBack, issue, onIssueResolved }: {
@@ -51,6 +52,7 @@ export function ScreenshotPluginSettings({ settings, onBack, issue, onIssueResol
   const save = (patch: Partial<ScreenshotSettings>) => { if (!updateScreenshotSettings(patch)) throw new Error(t.saveFailed); };
   const apply = (patch: Partial<ScreenshotSettings>) => void perform(async () => {
     const next = { ...config, ...patch };
+    if (next.shortcutEnabled && Object.values(next.actions).includes(next.shortcut)) throw new Error(t.actionsConflict);
     const taken = next.shortcutEnabled ? findShortcutOwner(next.shortcut, owners, "screenshot") : null;
     if (taken) throw new Error(all.settings.shortcuts.taken(next.shortcut, taken));
     await configureScreenshotPlugin(enabled.screenshot || Boolean(issue), next.shortcutEnabled ? next.shortcut : "");
@@ -104,6 +106,7 @@ export function ScreenshotPluginSettings({ settings, onBack, issue, onIssueResol
         </div>
       </div></div>
     </SettingsGroup>
+    <ScreenshotActionShortcuts onError={setError} />
     <SettingsGroup title={t.tools}>
       {(["showMagnifier", "windowSnapping", "showHints"] as const).map((key, index) => <SettingsToggleRow key={key}
         title={[t.magnifier, t.snapping, t.hints][index]} checked={config[key]} onChange={(value) => { try { save({ [key]: value }); setError(""); } catch (cause) { setError(String(cause)); } }} />)}

@@ -14,6 +14,7 @@ import { useScreenshotEditor, type Handle } from "./useScreenshotEditor";
 import { useScreenshotGestures } from "./useScreenshotGestures";
 import { useScreenshotSettings } from "../../features/screenshot/useScreenshotSettings";
 import "./ScreenshotWindow.css";
+import { buildShortcutFromEvent } from "../../features/clipboard/shortcut";
 
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
@@ -97,6 +98,7 @@ export function ScreenshotWindow() {
     backdropRef,
     windowRects,
     onArm: handleArm,
+    onHover: editor.setHoverIndex,
     onClose: close,
     onSaveRequest: setSavePng,
     onPinError: handlePinError,
@@ -122,8 +124,9 @@ export function ScreenshotWindow() {
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
     if (!canvas || !context) return;
-    const width = rect ? Math.max(1, Math.round(rect.width * capture.scale)) : 1;
-    const height = rect ? Math.max(1, Math.round(rect.height * capture.scaleY)) : 1;
+    const hasMarks = items.length > 0 || draft || editing;
+    const width = rect && hasMarks ? Math.max(1, Math.round(rect.width * capture.scale)) : 1;
+    const height = rect && hasMarks ? Math.max(1, Math.round(rect.height * capture.scaleY)) : 1;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -172,7 +175,7 @@ export function ScreenshotWindow() {
         return;
       }
       if (target instanceof HTMLElement && target.closest('textarea, input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), [contenteditable=true]')) return;
-      if ((event.key === "Delete" || event.key === "Backspace") && editor.selected !== null && !editor.editing) {
+      if ((event.key === "Delete" || event.key === "Backspace") && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && editor.selected !== null && !editor.editing) {
         event.preventDefault();
         const index = editor.selected;
         editor.setItems((list) => list.filter((_, position) => position !== index));
@@ -182,14 +185,26 @@ export function ScreenshotWindow() {
       }
       if (target instanceof HTMLElement && target.closest("select")) return;
       const key = event.key.toLowerCase();
-      if ((event.ctrlKey || event.metaKey) && key === "a" && !editor.editing) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === "a" && !editor.editing) {
         event.preventDefault(); editor.setItems([]); editor.setSelected(null);
         editor.setRect({ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }); return;
       }
-      if ((event.ctrlKey || event.metaKey) && key === "q") {
-        event.preventDefault(); void capture.translateInline(); return;
+      const pressed = buildShortcutFromEvent(event);
+      if (!editor.editing && pressed) {
+        const action = (Object.keys(preferences.actions) as (keyof typeof preferences.actions)[])
+          .find((name) => preferences.actions[name] === pressed);
+        if (action) {
+          event.preventDefault();
+          if (action === "undo") { editor.setSelected(null); editor.setItems((value) => value.slice(0, -1)); }
+          else if (action === "copy") void capture.copy();
+          else if (action === "save") capture.save();
+          else if (action === "pin") capture.pin();
+          else if (action === "recognize") void capture.recognize();
+          else void capture.translateInline();
+          return;
+        }
       }
-      if (!editor.editing && !event.ctrlKey && !event.metaKey && SHORTCUTS[key]) {
+      if (!editor.editing && !event.ctrlKey && !event.altKey && !event.metaKey && SHORTCUTS[key]) {
         event.preventDefault();
         editor.setSelected(null);
         editor.setTool(SHORTCUTS[key]);
@@ -213,15 +228,12 @@ export function ScreenshotWindow() {
       } else if (event.shiftKey && key === "c" && !editor.editing) {
         event.preventDefault();
         void capture.recognizeAndCopy();
-      } else if ((event.ctrlKey || event.metaKey) && key === "z" && !editor.editing) {
-        event.preventDefault();
-        editor.setSelected(null);
-        editor.setItems((value) => value.slice(0, -1));
+
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [capture, close, editor, savePng]);
+  }, [capture, close, editor, savePng, preferences]);
 
   return (
     <div
@@ -248,15 +260,12 @@ export function ScreenshotWindow() {
       }}
     >
       <canvas ref={backdropRef} className="screenshot-backdrop" />
-      {!rect ? <div className="screenshot-dim" aria-hidden="true" /> : null}
 
       {capture.failure ? <p className="screenshot-failure">{capture.failure}</p> : null}
 
       {hoverIndex >= 0 && !rect && windowRects.current[hoverIndex]
         // 全屏（鼠标所在窗口铺满屏幕）不高亮：粉色 hover 框会铺满屏幕边缘，看起来像没去掉的框线。
-        && !(windowRects.current[hoverIndex].x <= 1 && windowRects.current[hoverIndex].y <= 1
-          && windowRects.current[hoverIndex].width >= window.innerWidth - 2
-          && windowRects.current[hoverIndex].height >= window.innerHeight - 2) ? (
+        ? (
         <div
           className="screenshot-hover"
           style={{

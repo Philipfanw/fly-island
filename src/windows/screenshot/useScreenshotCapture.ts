@@ -15,12 +15,13 @@ import {
   screenshotFonts,
   screenshotWindowRect,
   screenshotWindows,
+  screenshotCursorPosition,
   traceScreenshot,
   type ScreenRect,
 } from "../../features/screenshot/api";
 import { useTranslation } from "../../i18n";
+import { screenshotScale } from "../../features/screenshot/displayMetrics";
 import { overlayWindows } from "../../features/screenshot/geometry";
-import { waitForScreenshotViewport } from "../../features/screenshot/displayMetrics";
 import { drawAnnotation, measureHeight, measureText } from "../../features/screenshot/annotations";
 import type { Editing } from "./useScreenshotEditor";
 import { loadScreenshotSettings } from "../../features/screenshot/storage";
@@ -42,6 +43,7 @@ type CaptureOptions = {
   windowRects: RefObject<ScreenRect[]>;
   /** 抓到新底图后清空标注层。 */
   onArm: () => void;
+  onHover: (index: number) => void;
   /** 导出完成或取消后收起覆盖层。 */
   onClose: () => void;
   /** 点保存时把合成后的 PNG 交给弹窗（base64）。 */
@@ -57,6 +59,7 @@ export function useScreenshotCapture({
   backdropRef,
   windowRects,
   onArm,
+  onHover,
   onClose,
   onSaveRequest,
   onPinError,
@@ -71,46 +74,76 @@ export function useScreenshotCapture({
   const [ocrBusy, setOcrBusy] = useState(false);
   const busy = useRef(false);
   const arming = useRef<object | null>(null);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const remember = (event: PointerEvent) => { lastPointer.current = { x: event.clientX, y: event.clientY }; };
+    window.addEventListener("pointermove", remember);
+    return () => window.removeEventListener("pointermove", remember);
+  }, []);
+  const sourceLayout = useRef<{ region: ScreenRect; width: number; height: number; windows: ScreenRect[] } | null>(null);
+  useEffect(() => {
+    const resize = () => {
+      const source = sourceLayout.current;
+      if (!source || innerWidth <= 0 || innerHeight <= 0) return;
+      const { x: sx, y: sy } = screenshotScale(source, { width: innerWidth, height: innerHeight });
+      setScale(sx); setScaleY(sy);
+      windowRects.current = [...overlayWindows(source.windows, source.region, sx, sy),
+        { x: 0, y: 0, width: innerWidth, height: innerHeight }];
+    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [windowRects]);
   const fontJob = useRef<Promise<string[]> | null>(null);
 
   /** 抓一张干净底图（窗口此时仍隐藏），然后把窗口显示并抢到前台。 */
   const arm = useCallback(async () => {
     // 防重入：抓屏未完成时再来事件（残留监听器/重复热键）直接忽略。
     if (arming.current) return;
+    const started = performance.now();
     const ticket = {};
     arming.current = ticket;
+    lastPointer.current = null;
     try {
       const region = await screenshotWindowRect();
-      const nativeDpi = await getCurrentWindow().scaleFactor().catch(() => window.devicePixelRatio);
-      const dpi = typeof nativeDpi === "number" && nativeDpi > 0 ? nativeDpi : window.devicePixelRatio;
-      const viewport = await waitForScreenshotViewport(region, dpi, () => ({
-        width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio,
-      }));
-      if (!viewport) throw new Error(t.screenshot.displayNotReady);
+      // Hidden WebViews may keep their previous monitor's viewport indefinitely. Capture the
+      // native monitor now; map to the actual CSS viewport and update ratios on resize/show.
+      const candidates = loadScreenshotSettings().windowSnapping ? screenshotWindows().catch(() => []) : Promise.resolve([]);
+      const pointer = screenshotCursorPosition().catch(() => null);
       const frame = await captureScreenRaw(region);
-      const ratio = frame.width / viewport.width;
+      const viewport = { width: Math.max(1, innerWidth), height: Math.max(1, innerHeight) };
+      const ratio = screenshotScale(frame, viewport);
+      const source = { region, width: frame.width, height: frame.height, windows: [] as ScreenRect[] };
+      sourceLayout.current = source;
       // Hidden WebViews may suspend animation frames. Commit the raw canvas synchronously
       // instead of waiting for requestAnimationFrame before showing the native window.
       flushSync(() => {
         setBase(new ImageData(frame.data, frame.width, frame.height));
-        setScale(ratio);
-        setScaleY(frame.height / viewport.height);
+        setScale(ratio.x);
+        setScaleY(ratio.y);
         setOcrText(null);
         setFailure(null);
         onArm();
       });
-      try {
-        const physical = loadScreenshotSettings().windowSnapping ? await screenshotWindows() : [];
-        windowRects.current = [...overlayWindows(physical, region, ratio, frame.height / viewport.height),
-          { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }];
-      } catch {
-        windowRects.current = [{ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }];
-      }
+      windowRects.current = [{ x: 0, y: 0, width: innerWidth, height: innerHeight }];
+      // Window enumeration must not block the first visible frame; results are session-scoped.
+      void Promise.all([candidates, pointer]).then(([physical, point]) => {
+        if (sourceLayout.current !== source) return;
+        source.windows = physical;
+        const { x: sx, y: sy } = screenshotScale(frame, { width: innerWidth, height: innerHeight });
+        windowRects.current = [...overlayWindows(physical, region, sx, sy),
+          { x: 0, y: 0, width: innerWidth, height: innerHeight }];
+        const at = lastPointer.current ?? (point ? { x: (point.x - region.x) / sx, y: (point.y - region.y) / sy } : null);
+        if (at) {
+          onHover(windowRects.current.findIndex((rect) => at.x >= rect.x && at.y >= rect.y && at.x <= rect.x + rect.width && at.y <= rect.y + rect.height));
+        }
+      });
       // Once the ready frame is submitted, a rapid close/reopen may start the next
       // session even while this session's focus acknowledgement or font list returns.
       arming.current = null;
       await activateScreenshot();
       if (!document.hasFocus()) await activateScreenshot();
+      performance.clearMeasures("screenshot-arm-to-visible");
+      performance.measure("screenshot-arm-to-visible", { start: started, end: performance.now() });
       try {
         fontJob.current ??= screenshotFonts();
         const installed = await fontJob.current;
@@ -126,7 +159,7 @@ export function useScreenshotCapture({
     } finally {
       if (arming.current === ticket) arming.current = null;
     }
-  }, [onArm, windowRects, t]);
+  }, [onArm, onHover, windowRects]);
 
   useEffect(() => {
     let dispose: (() => void) | undefined;

@@ -7,6 +7,7 @@ import type { Direction } from "../../features/translation";
 import { useTranslation } from "../../i18n";
 import { useDocumentTheme, useStoredTheme } from "../../features/appearance/useDocumentTheme";
 import { ScreenshotTextLine } from "../screenshot/ScreenshotTextLine";
+import { ScreenshotSelectedTranslation } from "../screenshot/ScreenshotSelectedTranslation";
 import { ScreenshotTooltips } from "../screenshot/ScreenshotTooltips";
 import { useImageTranslation } from "./useImageTranslation";
 import "./ScreenshotTranslationWindow.css";
@@ -90,7 +91,7 @@ export function ScreenshotTranslationWindow() {
       </section> : null}
       {view !== "image" ? <section className="shot-translation-text" aria-label={t.bilingualResult}>
         <h2>{t.bilingualResult}</h2>
-        <div className="shot-translation-pairs">
+        <ScreenshotSelectedTranslation><div className="shot-translation-pairs">
           {result.lines.map((line, index) => <article key={index}>
             <label><span className="shot-translation-line-label">{tr.source}</span>
               <ScreenshotTextLine ariaLabel={tr.source + " " + (index + 1)} value={line.text} disabled={result.busy}
@@ -102,7 +103,7 @@ export function ScreenshotTranslationWindow() {
               </p>
             </div>
           </article>)}
-        </div>
+        </div></ScreenshotSelectedTranslation>
       </section> : null}
     </div>
   </ScreenshotTooltips></main>;

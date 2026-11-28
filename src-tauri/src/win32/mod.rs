@@ -41,3 +41,4 @@ pub(crate) mod media_plugin_registry;
 pub(crate) mod media_plugin_elevation;
 
 pub(crate) mod eye_care;
+pub(crate) mod screen_capture;

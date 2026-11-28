@@ -61,6 +61,19 @@ await click(named(market.configureNamed(market.items.screenshot.name)));
 check(!!document.querySelector(".screenshot-plugin-settings"), "installed card opens screenshot settings");
 const disabledSwitches = [...document.querySelectorAll<HTMLInputElement>('input[role="switch"]:disabled')];
 check(disabledSwitches.length === 2 && document.body.textContent?.includes(p.longCapture) && document.body.textContent?.includes(p.recording) && document.body.textContent?.includes(p.developing), "scrolling capture and recording have disabled In development switches");
+const actionRows = [...document.querySelectorAll<HTMLElement>(".shortcut-row")];
+const undoRow = actionRows.find((row) => row.textContent?.includes(t.screenshot.undo))!;
+const nativeBeforeAction = configurations.length;
+await click(undoRow.querySelector<HTMLButtonElement>(".shortcut-record-button")!);
+await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", altKey: true, bubbles: true })));
+await settle();
+check(loadScreenshotSettings().actions.undo === "Alt+Z" && configurations.length === nativeBeforeAction && shortcut === "Alt+A",
+  "local undo shortcut saves independently without registering another global hotkey");
+await click(undoRow.querySelector<HTMLButtonElement>(".shortcut-record-button")!);
+await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "c", code: "KeyC", ctrlKey: true, bubbles: true })));
+await settle();
+check(loadScreenshotSettings().actions.undo === "Alt+Z" && document.querySelector('[role="alert"]')?.textContent?.includes(p.actionsConflict),
+  "duplicate local action shortcut reports the conflict and retains the previous binding");
 const record = async (key: string, code: string, ctrlKey = true, shiftKey = false, altKey = false) => {
   await click(document.querySelector<HTMLButtonElement>(".shortcut-record-button")!);
   await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key, code, ctrlKey, shiftKey, altKey, bubbles: true })));

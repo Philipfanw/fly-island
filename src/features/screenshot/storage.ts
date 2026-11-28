@@ -1,16 +1,30 @@
 import { readJson, writeJson } from "../../lib/storage.ts";
 
+export const DEFAULT_CAPTURE_ACTIONS = {
+  undo: "Ctrl+Z", copy: "Ctrl+C", save: "Ctrl+S", pin: "Ctrl+P", recognize: "Ctrl+O", translate: "Ctrl+Q",
+};
+export type CaptureAction = keyof typeof DEFAULT_CAPTURE_ACTIONS;
+export const CAPTURE_ACTIONS = Object.keys(DEFAULT_CAPTURE_ACTIONS) as CaptureAction[];
+export function normalizeCaptureActions(value: unknown): typeof DEFAULT_CAPTURE_ACTIONS {
+  const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  return Object.fromEntries(CAPTURE_ACTIONS.map((key) => [key,
+    typeof raw[key] === "string" && /^(Ctrl|Alt|Shift|Win)\+.{1,60}$/.test(raw[key]) ? raw[key] : DEFAULT_CAPTURE_ACTIONS[key],
+  ])) as typeof DEFAULT_CAPTURE_ACTIONS;
+}
 export const SCREENSHOT_SETTINGS_KEY = "fly-island-screenshot-settings";
 export type ScreenshotSettings = {
+  actions: typeof DEFAULT_CAPTURE_ACTIONS;
   shortcut: string; shortcutEnabled: boolean; showMagnifier: boolean; windowSnapping: boolean; showHints: boolean;
 };
 export const DEFAULT_SCREENSHOT_SETTINGS: ScreenshotSettings = {
+  actions: { ...DEFAULT_CAPTURE_ACTIONS },
   shortcut: "Alt+A", shortcutEnabled: true, showMagnifier: true, windowSnapping: true, showHints: true,
 };
 export function normalizeScreenshotSettings(value: unknown): ScreenshotSettings {
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const defaults = DEFAULT_SCREENSHOT_SETTINGS;
   return {
+    actions: normalizeCaptureActions(raw.actions),
     shortcut: typeof raw.shortcut === "string" && raw.shortcut.trim() && raw.shortcut.length <= 80 ? raw.shortcut.trim() : defaults.shortcut,
     shortcutEnabled: typeof raw.shortcutEnabled === "boolean" ? raw.shortcutEnabled : defaults.shortcutEnabled,
     showMagnifier: typeof raw.showMagnifier === "boolean" ? raw.showMagnifier : defaults.showMagnifier,

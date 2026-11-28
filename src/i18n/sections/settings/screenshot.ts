@@ -1,10 +1,12 @@
 export type ScreenshotPluginText = {
+  actions: string; actionsHint: string; actionsConflict: string;
   installedNeedsShortcut: string; shortcutIssueHint: (shortcut: string) => string; changeShortcut: string; useWithoutShortcut: string; actionFailed: string;
   title: string; back: string; enabled: string; disabledHint: string; shortcut: string; shortcutEnabled: string;
   captureNow: string; captureHint: string; tools: string; magnifier: string; snapping: string; hints: string;
   extensions: string; longCapture: string; recording: string; developing: string; performance: string; saveFailed: string;
 };
 export const zhCN: ScreenshotPluginText = {
+  actions: "截图内操作快捷键", actionsHint: "仅在截图界面生效，例如可将撤销改为 Alt+Z；不占用其他软件的全局快捷键。", actionsConflict: "这个组合已被其他截图操作使用，请换一个。",
   installedNeedsShortcut: "截图已安装，需要设置快捷键", actionFailed: "操作未完成",
   shortcutIssueHint: (shortcut) => `快捷键 ${shortcut} 未能注册，截图暂未启用。换一个组合即可开启；也可以选择不用全局快捷键，改用“立即截图”。`,
   changeShortcut: "更换快捷键", useWithoutShortcut: "不用全局快捷键，启用截图",
@@ -16,6 +18,7 @@ export const zhCN: ScreenshotPluginText = {
   saveFailed: "未能保存截图设置，请重试。",
 };
 export const en: ScreenshotPluginText = {
+  actions: "In-capture shortcuts", actionsHint: "Active only while capturing. For example, use Alt+Z for Undo. These do not reserve system-wide keys.", actionsConflict: "These keys are already used by another capture action. Choose another combination.",
   installedNeedsShortcut: "Screenshot installed. Choose a shortcut", actionFailed: "Action could not be completed",
   shortcutIssueHint: (shortcut) => `${shortcut} could not be registered, so Screenshot is not enabled yet. Choose other keys to enable it, or use Capture now without a global shortcut.`,
   changeShortcut: "Change shortcut", useWithoutShortcut: "Enable without global shortcut",

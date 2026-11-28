@@ -83,4 +83,6 @@ main.tsx → windows/ → features/ → components/、lib/、utils/、i18n/、st
 `plugins/eye-care` 只负责单调时钟、空闲/全屏查询与休息动作；`plugin_host/service` 将已启用插件的有界快照转交 `src-tauri/src/eye_care`。该模块按需创建 `eye-care-rest-*`，页面入口 `?window=eye-care`，组合位于 `src/windows/eye-care`，UI 位于 `src/features/eye-care`。旧 GDI 按钮、遮罩及进程发现不再使用。`win32/eye_care.rs` 只约束这些窗口自身的层级；现有窗口标识与置顶设置保持兼容。
 
 
+截图由 `screenshot/window.rs` 缓存本次目标显示器的物理矩形；前端按实际帧宽高和当前视口分别换算坐标，在布局更新时重算，不等待隐藏 WebView 的 DPI 完全吻合。覆盖层隐藏并等待桌面合成后，`screenshot/capture.rs` 优先调用 `win32/screen_capture.rs` 一次性读取 GDI 底图，失败时回退到原有桌面复制线程。GDI 句柄在本次调用结束时释放，两条抓屏路径均将桌面像素转为不透明 RGBA。窗口枚举不阻塞首次显示，异步结果按截图会话隔离。
+
 市场插件日历标记由 features/todos/calendar-marks 提供。设备电量的界面和绑定在 features/device-battery，原生读取在 src-tauri/src/device_battery，仅执行宿主管理的市场包。MiniMax Code 的只读会话与额度、可选审批接入位于 plugins/minimax。

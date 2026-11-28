@@ -1,5 +1,6 @@
 // 截图插件的 IPC 收口：命令名与参数名对应 src-tauri/src/screenshot/mod.rs。
 import { invoke } from "@tauri-apps/api/core";
+import { cursorPosition } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 
 /** 覆盖层被叫醒时 Rust 发出的事件名（与 screenshot/window.rs 的 ARM_EVENT 一致）。 */
@@ -203,3 +204,6 @@ export async function dismissScreenshot(): Promise<void> {
 export function translatePinnedImage(): Promise<string> {
   return invoke<string>("screenshot_pin_translate");
 }
+
+/** Desktop physical pointer position, used for the first preselection before mouse movement. */
+export const screenshotCursorPosition = cursorPosition;

@@ -1,5 +1,6 @@
 import type { ArrowHeads } from "../../features/screenshot/arrowGeometry";
 import "./ScreenshotToolbar.css";
+import { useScreenshotSettings } from "../../features/screenshot/useScreenshotSettings";
 // 截图覆盖层的工具条：属性行（形状/线型/线宽/序号/马赛克/文字/颜色）、工具行、操作行和 OCR 结果。
 import {
   ArrowUpRight,
@@ -62,6 +63,7 @@ type ToolbarProps = { editor: EditorState; capture: CaptureState };
 
 export function ScreenshotToolbar({ editor, capture }: ToolbarProps) {
   const { screenshot: t } = useTranslation();
+  const { actions } = useScreenshotSettings();
   const selected = editor.selectedItem;
   const optionTool = editor.editing ? "text" : selected
     ? (selected.kind === "rect" || selected.kind === "ellipse" ? "shape" : selected.kind) : editor.tool;
@@ -313,13 +315,13 @@ export function ScreenshotToolbar({ editor, capture }: ToolbarProps) {
             <item.Icon size={19} aria-hidden />
           </button>
         ))}
-        <button type="button" className="screenshot-tool" title={t.recognize} aria-label={t.recognize} onClick={() => void capture.recognize()}>
+        <button type="button" className="screenshot-tool" title={t.recognize + " (" + actions.recognize + ")"} aria-label={t.recognize} onClick={() => void capture.recognize()}>
           <ScanText size={19} aria-hidden />
         </button>
         <button
           type="button"
           className="screenshot-tool"
-          title={t.translateHint}
+          title={t.translateHint.replace("Ctrl+Q", actions.translate)}
           aria-label={t.translate}
           onClick={() => void capture.translateInline()}
           disabled={capture.ocrBusy}
@@ -329,17 +331,17 @@ export function ScreenshotToolbar({ editor, capture }: ToolbarProps) {
         <button
           type="button"
           className="screenshot-tool"
-          title={t.undoHint}
+          title={t.undoHint.replace("Ctrl+Z", actions.undo)}
           aria-label={t.undo}
           onClick={() => { editor.setSelected(null); editor.setItems((value) => value.slice(0, -1)); }}
         >
           <Undo2 size={19} aria-hidden />
         </button>
         {/* 贴图 / 保存图像 / 关闭 / 复制并关闭：跟在划词翻译后面同一排。 */}
-        <button type="button" className="screenshot-tool" title={t.pinHint} aria-label={t.pin} onClick={() => capture.pin()}>
+        <button type="button" className="screenshot-tool" title={t.pinHint + " (" + actions.pin + ")"} aria-label={t.pin} onClick={() => capture.pin()}>
           <Pin size={19} aria-hidden />
         </button>
-        <button type="button" className="screenshot-tool" title={t.save} aria-label={t.save} onClick={() => capture.save()}>
+        <button type="button" className="screenshot-tool" title={t.save + " (" + actions.save + ")"} aria-label={t.save} onClick={() => capture.save()}>
           <Download size={19} aria-hidden />
         </button>
         <button type="button" className="screenshot-tool" title={t.cancelHint} aria-label={t.cancel} onClick={capture.close}>
@@ -348,7 +350,7 @@ export function ScreenshotToolbar({ editor, capture }: ToolbarProps) {
         <button
           type="button"
           className="screenshot-tool screenshot-tool-primary"
-          title={t.copyHint}
+          title={t.copyHint + " / " + actions.copy}
           aria-label={t.copyAndClose}
           onClick={() => void capture.copy()}
         >

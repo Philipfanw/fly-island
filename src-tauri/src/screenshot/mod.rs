@@ -128,7 +128,7 @@ pub async fn screenshot_raw(window: tauri::WebviewWindow, x: i32, y: i32, width:
     }
     let region = (x, y, x + width, y + height);
     window::hide_and_settle(window).await?;
-    let (pixels_wide, pixels_high, rgba) = tauri::async_runtime::spawn_blocking(move || capture::capture_rgba_fresh(region))
+    let (pixels_wide, pixels_high, rgba) = tauri::async_runtime::spawn_blocking(move || capture::capture_rgba_hidden(region))
         .await
         .map_err(|error| format!("抓屏任务失败：{error}"))??;
     let mut payload = Vec::with_capacity(8 + rgba.len());

@@ -16,6 +16,7 @@ pub const ARM_EVENT: &str = "screenshot-arm";
 /// 重复按热键时忽略，否则会重新抓屏、把用户已经框好的区域和标注清空。
 static SESSION: super::session::CaptureSession = super::session::CaptureSession::new();
 static RESTORE_MAIN: AtomicBool = AtomicBool::new(false);
+static TARGET_RECT: std::sync::Mutex<Option<(i32, i32, u32, u32)>> = std::sync::Mutex::new(None);
 static READY: AtomicBool = AtomicBool::new(false);
 static PENDING_ARM: AtomicBool = AtomicBool::new(false);
 static IDLE_REVISION: AtomicU64 = AtomicU64::new(0);
@@ -153,6 +154,7 @@ fn release_when_idle(app: AppHandle) {
 /// 覆盖层窗口在屏幕上的物理矩形，前端据此抓一张全屏底图。
 #[tauri::command]
 pub fn screenshot_window_rect(window: WebviewWindow) -> Result<(i32, i32, u32, u32), String> {
+    if let Some(region) = *TARGET_RECT.lock().map_err(|error| error.to_string())? { return Ok(region); }
     let position = window.inner_position().map_err(|error| error.to_string())?;
     let size = window.inner_size().map_err(|error| error.to_string())?;
     Ok((position.x, position.y, size.width, size.height))
@@ -174,6 +176,7 @@ fn position_on_cursor_monitor(app: &AppHandle, window: &WebviewWindow) -> Result
 
     let position = monitor.position();
     let size = monitor.size();
+    *TARGET_RECT.lock().map_err(|error| error.to_string())? = Some((position.x, position.y, size.width, size.height));
     // Re-entering fullscreen restores a saved placement and can briefly show an unpainted
     // WebView. Most captures stay on the same monitor and need no native transition at all.
     if window.is_fullscreen().unwrap_or(false)

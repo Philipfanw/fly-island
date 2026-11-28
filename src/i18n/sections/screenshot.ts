@@ -1,6 +1,7 @@
 import { zhCN as pluginZh, en as pluginEn, type ScreenshotPluginText } from "./settings/screenshot.ts";
 
 export type ScreenshotText = {
+  selectedTranslation: string;
   plugin: ScreenshotPluginText;
   plainLinesHint: string; bilingualResult: string; copyBilingual: string;
   resultLayout: string; readableLayout: string; sourceLayout: string; readingFontSize: string; readableHint: string;
@@ -105,6 +106,7 @@ export type ScreenshotText = {
 };
 
 export const zhCN: ScreenshotText = {
+  selectedTranslation: "谷歌划词翻译",
   plugin: pluginZh,
   plainLinesHint: "按行显示，长句自动换行", bilingualResult: "原文 / 译文对照", copyBilingual: "复制对照",
   resultLayout: "文字排版", readableLayout: "阅读排版", sourceLayout: "原图排版", readingFontSize: "阅读字号", readableHint: "正常字号，可编辑；文字不会随原图缩小",
@@ -205,6 +207,7 @@ export const zhCN: ScreenshotText = {
 };
 
 export const en: ScreenshotText = {
+  selectedTranslation: "Translate selection with Google",
   plugin: pluginEn,
   plainLinesHint: "Line by line, with automatic wrapping", bilingualResult: "Original / Translation", copyBilingual: "Copy bilingual text",
   resultLayout: "Text layout", readableLayout: "Reading layout", sourceLayout: "Original layout", readingFontSize: "Reading font size", readableHint: "Readable, editable text; image zoom does not shrink text",

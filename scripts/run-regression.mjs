@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { capturePixelProbe } from "./regression-pixels.mjs";
 import { SCREENSHOT_SCALING_PAGES } from "./screenshot-scaling-cases.mjs";
 export const PAGES = [
-  ...SCREENSHOT_SCALING_PAGES,
+  "screenshot-response.html", ...SCREENSHOT_SCALING_PAGES,
   "screenshot-polish.html",
   "screenshot-polish.html?lang=en&theme=light&scale=1.5&dpr=1.5",
   "screenshot-shapes.html",

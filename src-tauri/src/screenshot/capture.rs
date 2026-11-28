@@ -79,9 +79,7 @@ fn grab(slot: &mut Option<((i32, i32), Duplication)>, region: ScreenRect) -> Sho
                         return Err("选区超出当前显示器，请在同一显示器内截图".into());
                     }
                     let mut rgba = read.bgra;
-                    for pixel in rgba.as_chunks_mut::<4>().0 {
-                        pixel.swap(0, 2);
-                    }
+                    crate::win32::screen_capture::opaque_rgba(&mut rgba);
                     return Ok((read.width, read.height, rgba));
                 }
                 Ok(None) => continue,
@@ -105,6 +103,13 @@ pub(crate) fn capture_rgba(region: ScreenRect) -> Result<(u32, u32, Vec<u8>), St
 
 pub(crate) fn capture_rgba_fresh(region: ScreenRect) -> Shot {
     request(region, true)
+}
+
+/// Hidden overlay path: copy once without GPU initialization; retain duplication as a fallback.
+pub(crate) fn capture_rgba_hidden(region: ScreenRect) -> Shot {
+    crate::win32::screen_capture::capture(region).or_else(|primary| {
+        capture_rgba_fresh(region).map_err(|fallback| format!("{primary}; {fallback}"))
+    })
 }
 
 fn request(region: ScreenRect, fresh: bool) -> Shot {
